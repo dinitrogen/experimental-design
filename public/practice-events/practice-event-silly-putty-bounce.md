@@ -1,24 +1,10 @@
-## Experimental Prompt
+## Introduction
 
-Silly Putty is known for its unusual elastic behavior. A materials company wants to determine how adding metal spheres changes the putty's ability to bounce.
+Silly Putty is well known for being very elastic when it bounces after being dropped. We would like to find out how the addition of metal spheres affects its ability to bounce.
 
-Design and conduct an experiment to examine a factor that affects the **bounciness** of Silly Putty when metal spheres are added to it.
+## Task
 
----
-
-## Background Information
-
-Bounciness describes how an object behaves after it strikes a surface. It can be measured in more than one way, so your team must decide what measurable outcome will represent bounciness in your experiment.
-
-Adding metal spheres can change the putty's mass and internal structure. Your team must choose **one independent variable** related to the supplied materials and determine a suitable dependent variable that can be measured.
-
-Your experiment should produce evidence that helps the company understand how its change to the putty affects bounce behavior.
-
-**Safety note:** Keep the metal spheres fully enclosed in the putty. Drop materials vertically in a clear, designated area; do not throw them.
-
-**Tip:** Three trials per IV level is sufficient — plan your time wisely!
-
----
+Design, conduct, and analyze an experiment to examine some aspect of the **bounciness** of Silly Putty when metal spheres are added to it.
 
 ## Supplied Materials
 
@@ -29,9 +15,9 @@ Your experiment should produce evidence that helps the company understand how it
 - Rulers
 - Meter sticks
 
-## Team-Provided Materials
+## Each Team May Bring
 
 - One linear measuring device
 - One timing device
 - One calculator
-- Safety goggles
+- Three pairs of safety goggles
