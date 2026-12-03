@@ -199,6 +199,16 @@ const STUDY_GUIDES: Resource[] = [
     coachOnly: false,
   },
   {
+    id: 'practice-silly-putty-bounce',
+    title: 'Practice Event: Silly Putty Bounce',
+    slug: 'practice-silly-putty-bounce',
+    category: 'practice-events',
+    order: 10,
+    summary: 'Design an experiment to investigate a factor that affects the bounciness of Silly Putty containing metal spheres.',
+    fileName: 'practice-events/practice-event-silly-putty-bounce.md',
+    coachOnly: false,
+  },
+  {
     id: 'student-report-form',
     title: '2026 Division B Student Report Form',
     slug: 'student-report-form',
