@@ -10,6 +10,7 @@ import { AppUser } from '../../core/models/user.model';
 export interface AssignTeamDialogData {
   practiceEventId: string;
   practiceEventTitle: string;
+  memberUids?: string[];
 }
 
 export interface AssignTeamDialogResult {
@@ -30,7 +31,7 @@ export interface AssignTeamDialogResult {
   template: `
     <h2 mat-dialog-title>
       <mat-icon>group_add</mat-icon>
-      Assign Team to Event
+      {{ data.memberUids ? 'Edit Team Assignment' : 'Assign Team to Event' }}
     </h2>
     <mat-dialog-content>
       <p class="event-name">{{ data.practiceEventTitle }}</p>
@@ -62,7 +63,7 @@ export interface AssignTeamDialogResult {
         [disabled]="selectedUids().size < 2"
         (click)="confirm()"
       >
-        Assign Team ({{ selectedUids().size }})
+        {{ data.memberUids ? 'Save Team' : 'Assign Team' }} ({{ selectedUids().size }})
       </button>
     </mat-dialog-actions>
   `,
@@ -86,7 +87,9 @@ export class AssignTeamDialogComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     const all = await this.studentService.getAllStudents();
-    this.students.set(all.filter((s) => !s.excludeFromRoster));
+    const assignedUids = new Set(this.data.memberUids ?? []);
+    this.students.set(all.filter((s) => !s.excludeFromRoster || assignedUids.has(s.uid)));
+    this.selectedUids.set(new Set(this.data.memberUids ?? []));
     this.loading.set(false);
   }
 
@@ -101,9 +104,9 @@ export class AssignTeamDialogComponent implements OnInit {
 
   protected confirm(): void {
     const uids = [...this.selectedUids()];
-    const names = this.students()
-      .filter((s) => uids.includes(s.uid))
-      .map((s) => s.displayName);
+    const names = uids.map(
+      (uid) => this.students().find((student) => student.uid === uid)?.displayName ?? '',
+    );
     this.dialogRef.close({
       memberUids: uids,
       memberNames: names,

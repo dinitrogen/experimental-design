@@ -173,6 +173,14 @@ export class SubmissionService {
     return [...byId.values()].sort((a, b) => (b.updatedAt?.toMillis() ?? 0) - (a.updatedAt?.toMillis() ?? 0));
   }
 
+  /** Get every team assignment for the current student and one practice event. */
+  async getMyTeamSubmissionsForEvent(practiceEventId: string): Promise<ReportSubmission[]> {
+    return (await this.getMySubmissions()).filter((submission) =>
+      submission.practiceEventId === practiceEventId
+      && !!submission.teamMemberUids?.length
+    );
+  }
+
   /** Coach: get all submitted reports */
   async getAllSubmitted(): Promise<ReportSubmission[]> {
     const submissionsCol = collection(this.firestore, 'submissions');
@@ -215,6 +223,41 @@ export class SubmissionService {
     const blank = createBlankTeamSubmission(teamMemberUids, practiceEventId, teamMemberNames);
     await setDoc(newDoc, blank);
     return { id: newDoc.id, ...blank };
+  }
+
+  /** Coach: update the students assigned to an existing team draft. */
+  async updateTeamAssignment(
+    submissionId: string,
+    teamMemberUids: string[],
+    teamMemberNames: string[],
+  ): Promise<void> {
+    const submissionRef = doc(this.firestore, `submissions/${submissionId}`);
+    await runTransaction(this.firestore, async (transaction) => {
+      const snapshot = await transaction.get(submissionRef);
+      if (!snapshot.exists()) throw new Error('Team assignment not found.');
+
+      const memberSet = new Set(teamMemberUids);
+      const current = snapshot.data();
+      const sectionLocks = Object.fromEntries(
+        Object.entries(current['sectionLocks'] ?? {}).filter(([, lock]) =>
+          typeof lock === 'object'
+          && lock !== null
+          && memberSet.has((lock as SectionLock).lockedByUid)
+        ),
+      );
+      const activeEditors = Object.fromEntries(
+        Object.entries(current['activeEditors'] ?? {}).filter(([uid]) => memberSet.has(uid)),
+      );
+
+      transaction.update(submissionRef, {
+        teamMemberUids,
+        teamMemberNames,
+        studentDisplayName: teamMemberNames.join(', '),
+        sectionLocks,
+        activeEditors,
+        updatedAt: Timestamp.now(),
+      });
+    });
   }
 
   /** Check if a team draft exists for the current user + event */

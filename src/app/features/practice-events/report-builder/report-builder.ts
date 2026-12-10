@@ -763,6 +763,7 @@ import { ApplicationsStepComponent } from './steps/applications';
 })
 export class ReportBuilderComponent implements OnInit, OnDestroy {
   readonly slug = input.required<string>();
+  readonly teamSubmissionId = input<string>();
 
   private readonly submissionService = inject(SubmissionService);
   private readonly authService = inject(AuthService);
@@ -844,21 +845,40 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     try {
       const eventId = this.slug();
 
-      // Try to find a team draft first, fall back to solo draft
-      let draft = await this.submissionService.getTeamDraft(eventId);
+      const requestedTeamSubmissionId = this.teamSubmissionId();
+      let draft: ReportSubmission | null = null;
+      if (requestedTeamSubmissionId) {
+        draft = await this.submissionService.getById(requestedTeamSubmissionId);
+        const currentUid = this.authService.user()?.uid;
+        if (
+          !draft
+          || draft.practiceEventId !== eventId
+          || !currentUid
+          || !draft.teamMemberUids?.includes(currentUid)
+        ) {
+          throw new Error('The selected team event assignment is unavailable.');
+        }
+        if (draft.status !== 'draft') {
+          this.router.navigate(['/submissions', draft.id]);
+          return;
+        }
+      } else {
+        let teamAssignments = await this.submissionService.getMyTeamSubmissionsForEvent(eventId);
+        if (teamAssignments.length === 0) {
+          // Retry once in case a coach assigned the team moments before this opened.
+          await new Promise((r) => setTimeout(r, 1500));
+          teamAssignments = await this.submissionService.getMyTeamSubmissionsForEvent(eventId);
+        }
 
-      // Retry once after a short delay — handles race condition when coach just assigned the team
-      if (!draft) {
-        await new Promise((r) => setTimeout(r, 1500));
-        draft = await this.submissionService.getTeamDraft(eventId);
-      }
+        if (teamAssignments.length > 1) {
+          this.snackBar.open('Choose the team assignment you want to open.', 'OK', { duration: 5000 });
+          this.router.navigate(['/practice-events', eventId]);
+          return;
+        }
 
-      // If no draft found, check if team submission was already submitted
-      if (!draft) {
-        const teamSub = await this.submissionService.getTeamSubmission(eventId);
-        if (teamSub && teamSub.status !== 'draft') {
-          this.snackBar.open('This report has already been submitted.', 'OK', { duration: 5000 });
-          this.router.navigate(['/practice-events']);
+        draft = teamAssignments[0] ?? null;
+        if (draft && draft.status !== 'draft') {
+          this.router.navigate(['/submissions', draft.id]);
           return;
         }
       }

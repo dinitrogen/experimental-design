@@ -102,7 +102,8 @@ import { ActiveSeasonChipComponent } from '../../shared/components/active-season
                 <div class="submission-actions">
                   @if (sub.status === 'draft') {
                     <a mat-button color="primary"
-                       [routerLink]="['/practice-events', sub.practiceEventId, 'report']">
+                       [routerLink]="['/practice-events', sub.practiceEventId, 'report']"
+                       [queryParams]="sub.teamMemberUids?.length ? { teamSubmissionId: sub.id } : null">
                       <mat-icon>edit</mat-icon>
                       Continue Editing
                     </a>

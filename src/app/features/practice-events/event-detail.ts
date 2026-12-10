@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal, OnInit } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,6 +13,7 @@ import { Resource } from '../../core/models/resource.model';
 import { ReportSubmission } from '../../core/models/submission.model';
 import { AssignTeamDialogComponent, AssignTeamDialogResult } from '../../shared/components/assign-team-dialog';
 import { ManageLocksDialogComponent } from '../../shared/components/manage-locks-dialog';
+import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog';
 
 @Component({
   selector: 'app-event-detail',
@@ -86,7 +87,31 @@ import { ManageLocksDialogComponent } from '../../shared/components/manage-locks
                 the event prompt. Work through each section of the report within
                 the time limit.
               </p>
-              @if (submittedReport()) {
+              @if (!isCoach() && myTeamAssignments().length > 0) {
+                <div class="assigned-teams">
+                  @for (assignment of myTeamAssignments(); track assignment.id; let index = $index) {
+                    <section class="assigned-team">
+                      <h3>Assigned Team {{ index + 1 }}</h3>
+                      <p><strong>Teammates:</strong> {{ teammateNames(assignment) }}</p>
+                      @if (assignment.status === 'draft') {
+                        <button
+                          mat-flat-button
+                          class="start-button"
+                          (click)="startAssignment(assignment)"
+                        >
+                          <mat-icon>group</mat-icon>
+                          {{ assignment.timerStartedAt ? 'Join Team Event' : 'Begin Team Event' }}
+                        </button>
+                      } @else {
+                        <a mat-stroked-button [routerLink]="['/submissions', assignment.id]">
+                          <mat-icon>visibility</mat-icon>
+                          View Submitted Report
+                        </a>
+                      }
+                    </section>
+                  }
+                </div>
+              } @else if (submittedReport()) {
                 <mat-icon class="submitted-icon">check_circle</mat-icon>
                 <p class="submitted-note">Your report has been submitted for coach review.</p>
               } @else if (hasDraft()) {
@@ -109,41 +134,6 @@ import { ManageLocksDialogComponent } from '../../shared/components/manage-locks
                   </button>
                 </div>
                 <p class="draft-note">You have an in-progress draft for this event.</p>
-              } @else if (teamDraft()) {
-                @if (teamDraftSubmitted()) {
-                  <mat-icon class="submitted-icon">check_circle</mat-icon>
-                  <p class="submitted-note">Your team's report has been submitted.</p>
-                } @else {
-                  <div class="draft-actions">
-                    <button
-                      mat-flat-button
-                      class="start-button"
-                      (click)="startReport()"
-                    >
-                      <mat-icon>group</mat-icon>
-                      {{ teamDraftStarted() ? 'Join Team Event' : 'Begin Team Event' }}
-                    </button>
-                  </div>
-                  @if (liveTimerStarted()) {
-                    <div class="team-live-info">
-                      <div class="live-timer-badge"
-                        [class.warning]="liveTimerRemaining() <= 600 && liveTimerRemaining() > 300"
-                        [class.danger]="liveTimerRemaining() > 0 && liveTimerRemaining() <= 300">
-                        <mat-icon>timer</mat-icon>
-                        <span>{{ liveTimerDisplay() }}</span>
-                      </div>
-                      @if (liveActiveEditorNames().length > 0) {
-                        <div class="active-editors-badge">
-                          <mat-icon>person</mat-icon>
-                          <span>{{ liveActiveEditorNames().join(', ') }} currently editing</span>
-                        </div>
-                      }
-                    </div>
-                  }
-                  <p class="draft-note">
-                    {{ teamDraftStarted() ? 'Your team has an in-progress report for this event.' : 'Your team has been assigned this event.' }}
-                  </p>
-                }
               } @else {
                 <button
                   mat-flat-button
@@ -174,11 +164,22 @@ import { ManageLocksDialogComponent } from '../../shared/components/manage-locks
               } @else {
                 @for (draft of teamDrafts(); track draft.id) {
                   <div class="team-draft-row">
-                    <span>Team draft — {{ (draft.teamMemberUids ?? []).length }} members</span>
-                    <button mat-stroked-button (click)="manageLocks(draft.id!)">
-                      <mat-icon>lock_open</mat-icon>
-                      Manage Locks
-                    </button>
+                    <div class="team-draft-info">
+                      <strong>{{ teamMemberNames(draft) }}</strong>
+                      <span>{{ (draft.teamMemberUids ?? []).length }} members</span>
+                    </div>
+                    <div class="team-draft-actions">
+                      <button mat-icon-button (click)="editTeam(draft)" aria-label="Edit team assignment">
+                        <mat-icon>edit</mat-icon>
+                      </button>
+                      <button mat-stroked-button (click)="manageLocks(draft.id!)">
+                        <mat-icon>lock_open</mat-icon>
+                        Manage Locks
+                      </button>
+                      <button mat-icon-button color="warn" (click)="cancelTeam(draft)" aria-label="Cancel team assignment">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    </div>
                   </div>
                 }
                 <button mat-flat-button (click)="assignTeam()" class="assign-another">
@@ -332,16 +333,52 @@ import { ManageLocksDialogComponent } from '../../shared/components/manage-locks
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 16px;
       padding: 8px 0;
       border-bottom: 1px solid #eee;
+    }
+
+    .team-draft-info,
+    .team-draft-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .team-draft-info {
+      align-items: flex-start;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .team-draft-info span {
+      color: #666;
+      font-size: 13px;
     }
 
     .assign-another {
       margin-top: 12px;
     }
+
+    .assigned-teams {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .assigned-team {
+      padding: 16px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+    }
+
+    .assigned-team h3 {
+      margin: 0 0 8px;
+    }
   `,
 })
-export class EventDetailComponent implements OnInit, OnDestroy {
+export class EventDetailComponent implements OnInit {
   readonly slug = input.required<string>();
 
   private readonly router = inject(Router);
@@ -356,41 +393,9 @@ export class EventDetailComponent implements OnInit, OnDestroy {
   protected readonly loadError = signal('');
   protected readonly event = signal<Resource | null>(null);
   protected readonly hasDraft = signal(false);
-  protected readonly teamDraft = signal<ReportSubmission | null>(null);
   protected readonly teamDrafts = signal<ReportSubmission[]>([]);
+  protected readonly myTeamAssignments = signal<ReportSubmission[]>([]);
   protected readonly submittedReport = signal<ReportSubmission | null>(null);
-
-  // Live team info
-  protected readonly liveTimerRemaining = signal(0);
-  protected readonly liveActiveEditorNames = signal<string[]>([]);
-
-  private unsubSnapshot?: () => void;
-  private timerInterval: ReturnType<typeof setInterval> | null = null;
-
-  /** Whether the team draft has been submitted */
-  protected readonly teamDraftSubmitted = computed(() => {
-    const td = this.teamDraft();
-    return !!td && td.status !== 'draft';
-  });
-
-  /** Whether the team draft has been started (timer running or data entered) */
-  protected readonly teamDraftStarted = computed(() => {
-    const td = this.teamDraft();
-    return !!td && (td.timerStartedAt != null || td.timerDuration != null || td.timerRemaining != null || !!td.independentVar || !!td.dependentVar);
-  });
-
-  /** Whether the live timer has started at all */
-  protected readonly liveTimerStarted = computed(() => {
-    const td = this.teamDraft();
-    return !!td && (!!td.timerStartedAt || !!td.timerDuration);
-  });
-
-  protected readonly liveTimerDisplay = computed(() => {
-    const total = Math.max(0, this.liveTimerRemaining());
-    const min = Math.floor(total / 60);
-    const sec = total % 60;
-    return `${min}:${sec.toString().padStart(2, '0')}`;
-  });
 
   async ngOnInit(): Promise<void> {
     const found = this.resourceService.getGuideBySlug(this.slug());
@@ -399,20 +404,15 @@ export class EventDetailComponent implements OnInit, OnDestroy {
       if (found) {
         this.hasDraft.set(await this.submissionService.hasDraft(this.slug()));
 
-        // Check for team draft — try draft first, then any status
-        let td = await this.submissionService.getTeamDraft(this.slug());
-        if (!td) {
-          td = await this.submissionService.getTeamSubmission(this.slug());
-        }
-        if (td) {
-          this.teamDraft.set(td);
-          this.startLiveListener(td.id!);
-        } else {
-          this.submittedReport.set(await this.submissionService.getSubmittedReport(this.slug()));
-        }
-
         if (this.isCoach()) {
           this.teamDrafts.set(await this.submissionService.getTeamDraftsForEvent(this.slug()));
+        } else {
+          const assignments = await this.submissionService
+            .getMyTeamSubmissionsForEvent(this.slug());
+          this.myTeamAssignments.set(assignments);
+          if (assignments.length === 0) {
+            this.submittedReport.set(await this.submissionService.getSubmittedReport(this.slug()));
+          }
         }
       }
     } catch (error: unknown) {
@@ -423,58 +423,29 @@ export class EventDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  ngOnDestroy(): void {
-    this.unsubSnapshot?.();
-    if (this.timerInterval) clearInterval(this.timerInterval);
-  }
-
-  private startLiveListener(submissionId: string): void {
-    this.unsubSnapshot = this.submissionService.listenToSubmission(submissionId, (updated) => {
-      this.teamDraft.set(updated);
-      this.updateLiveInfo();
-    });
-
-    // Update timer display every second
-    this.timerInterval = setInterval(() => this.updateLiveInfo(), 1000);
-    this.updateLiveInfo();
-  }
-
-  private updateLiveInfo(): void {
-    const td = this.teamDraft();
-    if (!td) return;
-
-    // Timer
-    if (td.timerStartedAt && td.timerDuration) {
-      const elapsed = (Date.now() - td.timerStartedAt) / 1000;
-      this.liveTimerRemaining.set(Math.max(0, Math.round(td.timerDuration - elapsed)));
-    } else if (td.timerDuration) {
-      // Paused
-      this.liveTimerRemaining.set(Math.round(td.timerDuration));
-    }
-
-    // Active editors
-    if (td.activeEditors) {
-      const now = Date.now();
-      const uids = td.teamMemberUids ?? [];
-      const names = td.teamMemberNames ?? [];
-      this.liveActiveEditorNames.set(
-        Object.entries(td.activeEditors)
-          .filter(([, lastSeen]) => now - lastSeen < 90000)
-          .map(([uid]) => {
-            const idx = uids.indexOf(uid);
-            return idx >= 0 && names[idx] ? names[idx].split(' ')[0] : 'Teammate';
-          })
-      );
-    } else {
-      this.liveActiveEditorNames.set([]);
-    }
-  }
-
   protected startReport(): void {
     const e = this.event();
     if (e) {
       this.router.navigate(['/practice-events', e.slug, 'report']);
     }
+  }
+
+  protected startAssignment(assignment: ReportSubmission): void {
+    const e = this.event();
+    if (!e || !assignment.id) return;
+    this.router.navigate(['/practice-events', e.slug, 'report'], {
+      queryParams: { teamSubmissionId: assignment.id },
+    });
+  }
+
+  protected teammateNames(assignment: ReportSubmission): string {
+    const currentUid = this.authService.user()?.uid;
+    const names = (assignment.teamMemberUids ?? []).flatMap((uid, index) =>
+      uid !== currentUid && assignment.teamMemberNames?.[index]
+        ? [assignment.teamMemberNames[index]]
+        : [],
+    );
+    return names.length > 0 ? names.join(', ') : 'No teammates listed';
   }
 
   protected async startNewReport(): Promise<void> {
@@ -517,5 +488,58 @@ export class EventDetailComponent implements OnInit, OnDestroy {
       width: '440px',
       data: { submissionId },
     });
+  }
+
+  protected editTeam(draft: ReportSubmission): void {
+    const e = this.event();
+    if (!e || !draft.id) return;
+
+    const dialogRef = this.dialog.open(AssignTeamDialogComponent, {
+      width: '440px',
+      data: {
+        practiceEventId: e.slug,
+        practiceEventTitle: e.title,
+        memberUids: draft.teamMemberUids ?? [],
+      },
+    });
+
+    dialogRef.afterClosed().subscribe(async (result: AssignTeamDialogResult | undefined) => {
+      if (!result) return;
+      try {
+        await this.submissionService.updateTeamAssignment(draft.id!, result.memberUids, result.memberNames);
+        this.teamDrafts.set(await this.submissionService.getTeamDraftsForEvent(this.slug()));
+        this.snackBar.open('Team assignment updated.', 'OK', { duration: 3000 });
+      } catch {
+        this.snackBar.open('Failed to update the team assignment.', 'OK', { duration: 5000 });
+      }
+    });
+  }
+
+  protected cancelTeam(draft: ReportSubmission): void {
+    if (!draft.id) return;
+
+    const dialogRef = this.dialog.open(ConfirmDialogComponent, {
+      data: {
+        title: 'Cancel Team Assignment',
+        message: `Cancel the assignment for ${this.teamMemberNames(draft)}? Any report work for this assignment will be permanently deleted.`,
+        confirmText: 'Cancel Assignment',
+        confirmColor: 'warn',
+        icon: 'delete',
+      },
+    });
+    dialogRef.afterClosed().subscribe(async (confirmed: boolean | undefined) => {
+      if (!confirmed) return;
+      try {
+        await this.submissionService.deleteSubmission(draft.id!);
+        this.teamDrafts.update((drafts) => drafts.filter((item) => item.id !== draft.id));
+        this.snackBar.open('Team assignment canceled.', 'OK', { duration: 3000 });
+      } catch {
+        this.snackBar.open('Failed to cancel the team assignment.', 'OK', { duration: 5000 });
+      }
+    });
+  }
+
+  protected teamMemberNames(draft: ReportSubmission): string {
+    return draft.teamMemberNames?.join(', ') || 'Unnamed team';
   }
 }
