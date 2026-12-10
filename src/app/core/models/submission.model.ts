@@ -116,6 +116,8 @@ export interface ReportSubmission {
   timerStartedAt?: number;
   timerDuration?: number;
   activeEditors?: Record<string, number>;
+  aiDataGeneratedAt?: Timestamp;
+  aiGenerationNotes?: string;
 
   // Meta
   sectionScores: SectionScores;

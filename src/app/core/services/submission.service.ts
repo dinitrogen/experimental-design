@@ -10,6 +10,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   query,
   where,
   limit,
@@ -104,6 +105,8 @@ export class SubmissionService {
     const submissionDoc = doc(this.firestore, `submissions/${submissionId}`);
     await updateDoc(submissionDoc, {
       ...blank,
+      aiDataGeneratedAt: deleteField(),
+      aiGenerationNotes: deleteField(),
       updatedAt: Timestamp.now(),
     });
     return { id: submissionId, ...blank };

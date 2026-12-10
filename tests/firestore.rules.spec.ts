@@ -296,7 +296,12 @@ describe('Firestore security rules', () => {
     const student = testEnv.authenticatedContext('student-1').firestore();
     const ref = doc(student, 'submissions/submission-1');
 
-    await assertSucceeds(updateDoc(ref, { hypothesis: 'A testable hypothesis', updatedAt: Timestamp.now() }));
+    await assertSucceeds(updateDoc(ref, {
+      hypothesis: 'A testable hypothesis',
+      aiDataGeneratedAt: Timestamp.now(),
+      aiGenerationNotes: 'Setup: A controlled setup.\nProcedure: A repeatable procedure.\nResults: Visible variation.',
+      updatedAt: Timestamp.now(),
+    }));
     await assertFails(updateDoc(ref, { studentUid: 'student-2' }));
     await assertSucceeds(updateDoc(ref, {
       status: 'submitted',

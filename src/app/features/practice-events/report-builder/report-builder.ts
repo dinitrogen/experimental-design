@@ -100,6 +100,16 @@ import { ApplicationsStepComponent } from './steps/applications';
           }
         </div>
         <div class="header-right">
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="togglePromptPanel()"
+            aria-controls="event-prompt-panel"
+            [attr.aria-expanded]="showPromptPanel()"
+          >
+            <mat-icon>description</mat-icon>
+            {{ showPromptPanel() ? 'Hide Prompt' : 'Event Prompt' }}
+          </button>
           @if (saving()) {
             <span class="save-status">Saving...</span>
           } @else if (lastSaved()) {
@@ -140,6 +150,23 @@ import { ApplicationsStepComponent } from './steps/applications';
           </button>
         </div>
       </div>
+
+      @if (showPromptPanel()) {
+        <aside id="event-prompt-panel" class="prompt-panel" aria-label="Event prompt">
+          <div class="prompt-panel-header">
+            <strong>Event Prompt Reference</strong>
+            <button
+              mat-icon-button
+              type="button"
+              (click)="togglePromptPanel()"
+              aria-label="Close event prompt"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+          <app-step-prompt [practiceEventId]="slug()" />
+        </aside>
+      }
 
       <mat-stepper orientation="vertical" linear="false" #stepper>
         <mat-step label="Event Prompt">
@@ -354,6 +381,8 @@ import { ApplicationsStepComponent } from './steps/applications';
               [dataTableDvHeader]="submission()!.dataTableDvHeader"
               [showHints]="settingsService.showHints()"
               [allowCheckMyWork]="settingsService.checkMyWork()"
+              [aiDataGeneratedAt]="submission()!.aiDataGeneratedAt ?? null"
+              [aiGenerationNotes]="submission()!.aiGenerationNotes ?? ''"
               [syncVersion]="syncVersion()"
               (changed)="onFieldChange($event)"
             />
@@ -681,6 +710,37 @@ import { ApplicationsStepComponent } from './steps/applications';
       color: #c62828;
     }
 
+    .prompt-panel {
+      position: fixed;
+      top: 88px;
+      right: 16px;
+      z-index: 9;
+      width: min(420px, calc(100vw - 32px));
+      max-height: calc(100vh - 104px);
+      overflow-y: auto;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      background: white;
+      box-shadow: 0 8px 28px rgb(0 0 0 / 25%);
+    }
+
+    .prompt-panel-header {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px 4px 16px;
+      border-bottom: 1px solid #ddd;
+      background: white;
+    }
+
+    .prompt-panel app-step-prompt {
+      display: block;
+      padding: 12px;
+    }
+
     .section-lock-bar {
       display: flex;
       align-items: center;
@@ -807,6 +867,7 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
   protected readonly lastSaved = signal(false);
   protected readonly submitting = signal(false);
   protected readonly submission = signal<ReportSubmission | null>(null);
+  protected readonly showPromptPanel = signal(false);
 
   /** Whether this is a team (shared) submission */
   protected readonly isTeamMode = computed(() => {
@@ -939,6 +1000,10 @@ export class ReportBuilderComponent implements OnInit, OnDestroy {
     // Accumulate pending changes for debounced save
     Object.assign(this.pendingChanges, changes);
     this.scheduleSave();
+  }
+
+  protected togglePromptPanel(): void {
+    this.showPromptPanel.update((visible) => !visible);
   }
 
   private scheduleSave(): void {

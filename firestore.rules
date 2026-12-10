@@ -86,6 +86,8 @@ service cloud.firestore {
           'timerDuration',
           'sectionLocks',
           'activeEditors',
+          'aiDataGeneratedAt',
+          'aiGenerationNotes',
           'updatedAt',
           'submittedAt',
           'status'

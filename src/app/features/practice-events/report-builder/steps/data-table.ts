@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal, computed, linkedSignal } from '@angular/core';
+import { Timestamp } from '@angular/fire/firestore';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -107,17 +108,21 @@ type TrialKey = (typeof ALL_TRIAL_KEYS)[number];
         </button>
         <span class="spacer"></span>
         @if (showAiGeneration()) {
-        <span [matTooltip]="!independentVar() || !dependentVar()
-            ? 'Fill in your Independent and Dependent Variables first (Step 3)'
-            : 'Use AI to populate realistic sample data based on your experiment'">
+        <span [matTooltip]="aiDataGeneratedAt()
+            ? 'AI data has already been generated for this report. Edit the values manually if needed.'
+            : !independentVar() || !dependentVar()
+              ? 'Fill in your Independent and Dependent Variables first (Step 3)'
+              : 'Use AI to populate realistic sample data and qualitative observations based on your experiment'">
           <button mat-stroked-button class="ai-btn" (click)="generateData()"
-            [disabled]="generating() || !independentVar() || !dependentVar()">
+            [disabled]="generating() || !!aiDataGeneratedAt() || !independentVar() || !dependentVar()">
             @if (generating()) {
               <mat-spinner diameter="18"></mat-spinner>
+            } @else if (aiDataGeneratedAt()) {
+              <mat-icon>check_circle</mat-icon>
             } @else {
               <mat-icon>auto_awesome</mat-icon>
             }
-            {{ generating() ? 'Generating...' : 'Generate Sample Data' }}
+            {{ generating() ? 'Generating...' : aiDataGeneratedAt() ? 'Sample Data Generated' : 'Generate Sample Data' }}
           </button>
         </span>
         }
@@ -125,7 +130,10 @@ type TrialKey = (typeof ALL_TRIAL_KEYS)[number];
       @if (aiNotes()) {
         <div class="ai-notes">
           <mat-icon>lightbulb</mat-icon>
-          <span>{{ aiNotes() }}</span>
+          <div>
+            <strong>Qualitative observation details</strong>
+            <span>{{ aiNotes() }}</span>
+          </div>
         </div>
       }
 
@@ -327,6 +335,11 @@ type TrialKey = (typeof ALL_TRIAL_KEYS)[number];
       flex-shrink: 0;
       margin-top: 2px;
     }
+    .ai-notes span {
+      display: block;
+      margin-top: 4px;
+      white-space: pre-line;
+    }
 
     /* Example calculation section */
     .calc-section {
@@ -376,6 +389,8 @@ export class DataTableStepComponent {
   readonly allowCheckMyWork = input(true);
   readonly requireCompleteTrials = input(false);
   readonly showAiGeneration = input(true);
+  readonly aiDataGeneratedAt = input<Timestamp | null>(null);
+  readonly aiGenerationNotes = input('');
   readonly syncVersion = input(0);
   readonly changed = output<Partial<ReportSubmission>>();
 
@@ -394,7 +409,10 @@ export class DataTableStepComponent {
   });
   protected readonly showMeanValidation = signal(false);
   protected readonly generating = signal(false);
-  protected readonly aiNotes = signal('');
+  protected readonly aiNotes = linkedSignal({
+    source: this.syncVersion,
+    computation: () => this.aiGenerationNotes(),
+  });
   protected readonly localIvHeader = linkedSignal({
     source: this.syncVersion,
     computation: () => this.dataTableIvHeader(),
@@ -514,6 +532,7 @@ export class DataTableStepComponent {
   }
 
   protected async generateData(): Promise<void> {
+    if (this.aiDataGeneratedAt()) return;
     this.generating.set(true);
     this.aiNotes.set('');
     try {
@@ -546,7 +565,11 @@ export class DataTableStepComponent {
       });
       this.localRows.set(updated);
       this.aiNotes.set(result.notes);
-      this.emitChange();
+      this.changed.emit({
+        dataTable: this.localRows(),
+        aiGenerationNotes: result.notes,
+        aiDataGeneratedAt: Timestamp.now(),
+      });
     } catch (error: unknown) {
       this.aiNotes.set(
         error instanceof Error && error.message.trim()

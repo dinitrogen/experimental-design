@@ -6,6 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ResourceService } from '../../core/services/resource.service';
 import { SubmissionService } from '../../core/services/submission.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -26,6 +27,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog';
     MatProgressSpinnerModule,
     MatDialogModule,
     MatSnackBarModule,
+    MatTooltipModule,
   ],
   template: `
     <div class="content-container">
@@ -155,9 +157,20 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog';
               <mat-card-title>Coach: Team Management</mat-card-title>
             </mat-card-header>
             <mat-card-content>
+              @if (!isEventVisible()) {
+                <p class="visibility-warning" role="status">
+                  <mat-icon>visibility_off</mat-icon>
+                  This practice event is hidden. Make it visible before assigning it to a team.
+                </p>
+              }
               @if (teamDrafts().length === 0) {
                 <p>No team drafts exist for this event.</p>
-                <button mat-flat-button (click)="assignTeam()">
+                <button
+                  mat-flat-button
+                  (click)="assignTeam()"
+                  [disabled]="!isEventVisible()"
+                  matTooltip="Make this event visible on the Practice Events page before assigning a team"
+                >
                   <mat-icon>group_add</mat-icon>
                   Assign Team to Event
                 </button>
@@ -182,7 +195,13 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog';
                     </div>
                   </div>
                 }
-                <button mat-flat-button (click)="assignTeam()" class="assign-another">
+                <button
+                  mat-flat-button
+                  (click)="assignTeam()"
+                  class="assign-another"
+                  [disabled]="!isEventVisible()"
+                  matTooltip="Make this event visible on the Practice Events page before assigning a team"
+                >
                   <mat-icon>group_add</mat-icon>
                   Assign Another Team
                 </button>
@@ -360,6 +379,17 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog';
       margin-top: 12px;
     }
 
+    .visibility-warning {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #b25d00;
+      background: #fff3e0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 0 0 12px;
+    }
+
     .assigned-teams {
       display: flex;
       flex-direction: column;
@@ -402,6 +432,9 @@ export class EventDetailComponent implements OnInit {
     this.event.set(found ?? null);
     try {
       if (found) {
+        if (this.isCoach()) {
+          await this.resourceService.loadHiddenGuides();
+        }
         this.hasDraft.set(await this.submissionService.hasDraft(this.slug()));
 
         if (this.isCoach()) {
@@ -463,7 +496,7 @@ export class EventDetailComponent implements OnInit {
 
   protected assignTeam(): void {
     const e = this.event();
-    if (!e) return;
+    if (!e || !this.validateAssignmentVisibility()) return;
 
     const dialogRef = this.dialog.open(AssignTeamDialogComponent, {
       width: '440px',
@@ -473,6 +506,8 @@ export class EventDetailComponent implements OnInit {
     dialogRef.afterClosed().subscribe(async (result: AssignTeamDialogResult | undefined) => {
       if (!result) return;
       try {
+        await this.resourceService.loadHiddenGuides();
+        if (!this.validateAssignmentVisibility()) return;
         await this.submissionService.createTeamDraft(result.memberUids, e.slug, result.memberNames);
         this.snackBar.open(`Team assigned with ${result.memberUids.length} members.`, 'OK', { duration: 3000 });
         // Refresh
@@ -492,7 +527,7 @@ export class EventDetailComponent implements OnInit {
 
   protected editTeam(draft: ReportSubmission): void {
     const e = this.event();
-    if (!e || !draft.id) return;
+    if (!e || !draft.id || !this.validateAssignmentVisibility()) return;
 
     const dialogRef = this.dialog.open(AssignTeamDialogComponent, {
       width: '440px',
@@ -506,6 +541,8 @@ export class EventDetailComponent implements OnInit {
     dialogRef.afterClosed().subscribe(async (result: AssignTeamDialogResult | undefined) => {
       if (!result) return;
       try {
+        await this.resourceService.loadHiddenGuides();
+        if (!this.validateAssignmentVisibility()) return;
         await this.submissionService.updateTeamAssignment(draft.id!, result.memberUids, result.memberNames);
         this.teamDrafts.set(await this.submissionService.getTeamDraftsForEvent(this.slug()));
         this.snackBar.open('Team assignment updated.', 'OK', { duration: 3000 });
@@ -541,5 +578,20 @@ export class EventDetailComponent implements OnInit {
 
   protected teamMemberNames(draft: ReportSubmission): string {
     return draft.teamMemberNames?.join(', ') || 'Unnamed team';
+  }
+
+  protected isEventVisible(): boolean {
+    const e = this.event();
+    return !!e && !this.resourceService.hiddenGuideIds().has(e.id);
+  }
+
+  private validateAssignmentVisibility(): boolean {
+    if (this.isEventVisible()) return true;
+    this.snackBar.open(
+      'Make this practice event visible before assigning or changing a team.',
+      'OK',
+      { duration: 5000 },
+    );
+    return false;
   }
 }

@@ -180,8 +180,8 @@ export function parseGenerateDataResponse(
   });
 
   const notes = response["notes"].trim();
-  if (notes.length === 0 || notes.length > 600) {
-    throw new AiDataValidationError("Generated notes must contain 1 to 600 characters.");
+  if (notes.length === 0 || notes.length > 1800) {
+    throw new AiDataValidationError("Generated notes must contain 1 to 1800 characters.");
   }
 
   return { rows, notes };
